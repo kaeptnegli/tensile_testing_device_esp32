@@ -7,16 +7,17 @@
 static AccelStepper stepper(AccelStepper::DRIVER, STEP_PIN, DIR_PIN);
 
 // Drive: change these if the motor, microstepping or spindle changes
-static constexpr float STEPS_PER_TURN = 800.0f;  // placeholder: half a turn per counter (200 * 1/8 / 2)
-//static constexpr float MICROSTEPS     = 8.0f;    // TMC2209, MS1 + MS2 open
-//static constexpr float LEAD_MM        = 2.0f;    // TODO: your spindle lead (mm per turn)
-//static constexpr float STEPS_PER_MM   = STEPS_PER_TURN * MICROSTEPS / LEAD_MM;  // 800
+static constexpr float STEPS_PER_TURN = 200.0f;  // placeholder: half a turn per counter (200 * 1/8 / 2)
+static constexpr float MICROSTEPS     = 8.0f;    // TMC2209, MS1 + MS2 open
+static constexpr float LEAD_MM        = 1.75f;    // TODO: your spindle lead (mm per turn)
+static constexpr float TRANSMISSON    = 2.0f;
+static constexpr float STEPS_PER_MM   = STEPS_PER_TURN * MICROSTEPS * TRANSMISSION / LEAD_MM;  // 800
 
 // Homing
 static constexpr long  HOMING_DIR       = -1;     // direction towards the switch: CHECK before first run!
-static constexpr long  MAX_HOMING_STEPS = 16000;  // safety: give up after 10 turns (1600 steps/turn)
+static constexpr long  MAX_HOMING_STEPS = 32000;  // safety: give up after 20 turns (1600 steps/turn)
 static constexpr long  BACKOFF_STEPS    = 200;    // move off the switch after it triggered
-static constexpr float HOMING_SPEED     = 400.0f; // steps/s, slow
+static constexpr float HOMING_SPEED     = 800.0f; // steps/s, slow
 
 static float normalSpeed = 0;   // max speed from motionBegin(), restored after homing
 static bool  homed       = false;
