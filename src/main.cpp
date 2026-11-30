@@ -7,6 +7,7 @@
 #include "motion.h"
 #include "loadcell.h"
 #include "limitswitch.h"
+#include "magencoder.h"
 
 // Vocab:
 // ISR: Interruption Service Routine
@@ -44,6 +45,12 @@ void setup() {
   Wire.begin(I2C_SDA, I2C_SCL, 100000);  // C6: I2C-Pins explizit setzen
   menuBegin();
 
+  if (!magEncoderBegin()) {  // after Wire.begin(): shares the I2C bus with the LCD
+    Serial.println("AS5600 not found on I2C bus");
+  } else if (!magEncoderMagnetOk()) {
+    Serial.println("AS5600: magnet missing, too weak or too strong");
+  }
+
   encoderBegin();
 
   limitSwitchBegin();  // before motionBegin(): homing needs the switch
@@ -51,6 +58,8 @@ void setup() {
   motionBegin(data.speed, data.acceleration);
   if (!motionHome()) {
     Serial.println("Homing failed: limit switch not found");  // motor stays disabled for moves
+  } else {
+    magEncoderReset();  // home = 0 for the magnetic encoder too
   }
 }
 

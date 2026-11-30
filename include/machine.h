@@ -26,7 +26,7 @@ struct MachineData {
   int64_t force         = 0;
   int64_t strain        = 0;
   float   speed         = 800;
-  float   acceleration  = 500;
+  float   acceleration  = 200;
 };
 
 #endif // PM3_MACHINE_H
