@@ -11,7 +11,7 @@ using UserInterface = std::vector<std::vector<std::vector<String>>>;
 static const UserInterface menuItems = {
     {{"Start Test"},
      {"Insert Probe First,", "and Confirm!", "", ">Click to go back"},
-     {"Force:", "#FORCE", "Strain:", "#STRAIN"},
+     {"Force [N]:", "#FORCE", "Height [mm]:", "#TRAVEL"},
      {"Test finished!", "Youngs Modulus:", "#YOUNGS_MODULUS",
       ""}}, // 0 -> main menucel specimen insert
     {{"Insert Probe"},
@@ -57,8 +57,8 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
       case 2: { // PAGE 2
         if (menuItems[activeSubMenu][menuDepth][i] == "#FORCE") {
           lcd.print(data.force);
-        } else if (menuItems[activeSubMenu][menuDepth][i] == "#STRAIN") {
-          lcd.print(data.strain);
+        } else if (menuItems[activeSubMenu][menuDepth][i] == "#TRAVEL") {
+          lcd.print(data.height, 2);
         } else {
           lcd.print(menuItems[activeSubMenu][menuDepth][i]);
         }

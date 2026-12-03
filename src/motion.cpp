@@ -9,15 +9,21 @@ static AccelStepper stepper(AccelStepper::DRIVER, STEP_PIN, DIR_PIN);
 // Drive: change these if the motor, microstepping or spindle changes
 static constexpr float STEPS_PER_TURN = 200.0f;  // placeholder: half a turn per counter (200 * 1/8 / 2)
 static constexpr float MICROSTEPS     = 8.0f;    // TMC2209, MS1 + MS2 open
-static constexpr float LEAD_MM        = 1.75f;    // TODO: your spindle lead (mm per turn)
-static constexpr float TRANSMISSON    = 2.0f;
+static constexpr float TRANSMISSION   = 2.0f;
 static constexpr float STEPS_PER_MM   = STEPS_PER_TURN * MICROSTEPS * TRANSMISSION / LEAD_MM;  // 800
 
 // Homing
-static constexpr long  HOMING_DIR       = -1;     // direction towards the switch: CHECK before first run!
-static constexpr long  MAX_HOMING_STEPS = 32000;  // safety: give up after 20 turns (1600 steps/turn)
+static constexpr long  HOMING_DIR       = 1;     // direction towards the switch: CHECK before first run!
+static constexpr long  MAX_HOMING_STEPS = 128000;  // safety: give up after 30 turns (1600 steps/turn)
 static constexpr long  BACKOFF_STEPS    = 200;    // move off the switch after it triggered
-static constexpr float HOMING_SPEED     = 800.0f; // steps/s, slow
+static constexpr float HOMING_SPEED     = 1000.0f; // steps/s, slow
+
+// Test
+static constexpr float TEST_SPEED       = 800.0f;
+
+// Insert 
+static constexpr float INSERT_SPEED     = 1200.0f;
+
 
 static float normalSpeed = 0;   // max speed from motionBegin(), restored after homing
 static bool  homed       = false;
@@ -30,6 +36,11 @@ void motionBegin(float speed, float acceleration) {
   normalSpeed = speed;
   stepper.setMaxSpeed(speed);             // Schritte/s
   stepper.setAcceleration(acceleration);  // Schritte/s²
+}
+
+void motionSetSpeed(float speed) {
+  normalSpeed = speed;          // also restored after homing
+  stepper.setMaxSpeed(speed);
 }
 
 bool motionHome() {
@@ -73,11 +84,4 @@ void motionRun() {
     stepper.setCurrentPosition(stepper.currentPosition());  // hard stop
   }
   stepper.run();  // nicht-blockierend, immer aufrufen
-
-  // z.B. in mm umrechnen: pos / schritteProMm
-  //static unsigned long lastPrint = 0;
-  //if (millis() - lastPrint > 200) {
-  //  lastPrint = millis();
-  //  Serial.println(stepper.currentPosition());
-  //}
 }

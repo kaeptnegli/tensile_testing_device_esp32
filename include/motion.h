@@ -3,8 +3,16 @@
 
 // Stepper motor module. The AccelStepper object lives privately in motion.cpp.
 
+// Spindle lead: mm of travel per spindle revolution.
+// Public so other modules (e.g. the magnetic encoder on the spindle) can convert turns to mm.
+constexpr float LEAD_MM = 1.75f;  // TODO: check your spindle lead
+
 // Configure the driver. Call once in setup().
 void motionBegin(float speed, float acceleration);
+
+// Change the maximum speed (steps/s) for the following moves.
+// Can be called while moving: the stepper accelerates/brakes to the new speed.
+void motionSetSpeed(float speed);
 
 // Blocking: drive to the limit switch, back off, set home = 0.
 // Needs limitSwitchBegin() first. Returns false if the switch was not

@@ -23,7 +23,9 @@ struct MachineData {
   // Machine
   bool    testComplete  = false;
   int64_t rodHeight     = 0;
-  int64_t force         = 0;
+  float   force         = 0.0f;  // N, from the load cell
+  float   turns         = 0.0f;  // spindle revolutions since homing (magencoder)
+  float   height        = 0.0f;  // mm since homing: turns * LEAD_MM
   int64_t strain        = 0;
   float   speed         = 800;
   float   acceleration  = 200;
