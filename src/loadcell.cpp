@@ -9,7 +9,7 @@ static HX711 loadCell;
 static float loadCellForce = 0.0f;
 
 // Calibration factor in counts per kg
-static const float CALIBRATION_FACTOR = 420000.0f;
+static const float CALIBRATION_FACTOR = 65499.4239f;
 
 // Gravitational acceleration in m/s^2
 static const float GRAVITY = 9.81f;
