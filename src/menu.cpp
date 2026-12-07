@@ -11,9 +11,10 @@ using UserInterface = std::vector<std::vector<std::vector<String>>>;
 static const UserInterface menuItems = {
     {{"Start Test"},
      {"Insert Probe First,", "and Confirm!", "", ">Click to go back"},
-     {"Force [N]:", "#FORCE", "Height [mm]:", "#TRAVEL"},
+     {"Force [N]:", "#FORCE", "Strain [mm]:", "#TRAVEL"},
      {"Test finished!", "Youngs Modulus:", "#YOUNGS_MODULUS",
-      ""}}, // 0 -> main menucel specimen insert
+      "Remove spec.+click"},
+     {"Homing...", "Please wait", "", ""}}, // 0 -> main menucel specimen insert
     {{"Insert Probe"},
      {"Set Height [mm]", "#HEIGHT", "", "Press to continue"},
      {"Clamp Specimen", "", "", "Press To continue"},
@@ -66,11 +67,9 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
       }
       case 3: { // PAGE 3
         if (menuItems[activeSubMenu][menuDepth][i] == "#YOUNGS_MODULUS") {
-          lcd.print(data.youngsModulus);
-          
-           if (data.resultValid) {
-            lcd.print(data.youngsModulus / 1000.0f, 3);
-            lcd.print(" GPa");
+          if (data.resultValid) {
+            lcd.print(data.youngsModulus, 2);
+            lcd.print(" MPa");
           } else {
             lcd.print("Invalid result");
           }
@@ -81,7 +80,10 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
 
         break;
       }
-          
+      case 4: { // PAGE 4: reset / homing after the test
+        lcd.print(menuItems[activeSubMenu][menuDepth][i]);
+        break;
+      }
       }
       break;
     }
@@ -115,8 +117,8 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
       if (i == 1) {
 
         if (data.resultValid) {
-          lcd.print(data.youngsModulus / 1000.0f, 3);
-          lcd.print(" GPa");
+          lcd.print(data.youngsModulus, 2);
+          lcd.print(" MPa");
         } else {
           lcd.print("No valid result");
         }
