@@ -75,7 +75,27 @@ void motionMoveToHeight(long relPosition) {
   if (!homed) {
     return;   // without a reference, positions are meaningless
   }
-  stepper.moveTo(lroundf(relPosition * STEPS_PER_TURN));
+  stepper.moveTo(lroundf(relPosition * STEPS_PER_MM));
+}
+
+void motionStop() {
+  stepper.setCurrentPosition(
+    stepper.currentPosition()
+  );
+}
+
+void motionInvalidateHome() {
+  homed = false;
+}
+
+void motionStartTest() {
+  if (homed) {
+    stepper.moveTo(HOMING_DIR * BACKOFF_STEPS);
+  }
+}
+
+bool motionMoving() {
+  return stepper.distanceToGo() != 0;
 }
 
 void motionRun() {
