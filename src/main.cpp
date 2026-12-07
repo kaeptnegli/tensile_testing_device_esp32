@@ -22,15 +22,22 @@
 // Fix Rotary Encode button bounce
 
 // Parameter
-static constexpr float PROBE_AREA = 13.5; // mm²
-static constexpr float JAW_OFFSET = 115;
+static constexpr float PROBE_AREA = 25; // mm²
+static constexpr float JAW_OFFSET = 112;
 static constexpr float KM = 1.0f;
 static constexpr float F_PRELOAD = 5;
 static constexpr float F_MAX = 500;
+static constexpr float STRAIN_MIN = 0.00f;
+static constexpr float STRAIN_MAX = 0.3f;
 
 static constexpr float ENCODER_PULL_SIGN = -1;
 static constexpr unsigned long TIMEOUT = 120000;
+#if CONFIG_IDF_TARGET_ESP32
+// Classic ESP32: static DRAM is limited (~124 KB), 12000 samples (144 KB) don't fit
+static constexpr int CAPACITY = 8000;
+#else
 static constexpr int CAPACITY = 12000;
+#endif
 
 // Measurement data
 static Sample samples[CAPACITY];
@@ -41,6 +48,7 @@ static bool preloaded = false;
 static float F0 = 0;
 static float turns0 = 0;
 static float L0 = 0;
+static float strain = 0;
 
 static unsigned long started = 0;
 static unsigned long lastForce = 0;
@@ -84,10 +92,34 @@ static void finishTest(bool normal) {
     ui.displayWrite = true;
 }
 
+// Back to the state after power-up (home again), so a new test can be run.
+// The last result (youngsModulus, resultValid) is kept.
+static void resetMachine() {
+
+    motionSetSpeed(data.speed);
+    if (!motionHome()) {
+        Serial.println("Homing failed: limit switch not found");
+    } else {
+        magEncoderReset();
+    }
+
+    data.rodHeight = 0;
+    data.height = 0;
+    data.probeReady = false;
+    data.testComplete = false;
+
+    Serial.println("Machine reset.");
+}
+
 /// Setup and Super loop
 
 void setup() {
   Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
+  // Native USB: without an open serial monitor every print would block up to
+  // 2 s (UI and motor freeze). 0 = never wait, drop data nobody reads.
+  Serial.setTxTimeoutMs(0);
+#endif
   delay(1500);  // native USB: give the PC time to open the port, otherwise the first messages are lost
 
   loadCellBegin();
@@ -155,6 +187,9 @@ void loop() {
 
                 Serial.print("KM: ");
                 Serial.println(KM);
+                
+		Serial.print("LO: ");
+                Serial.println(L0);
 
                 if (!data.probeReady
                     || !motionIsHomed()
@@ -172,6 +207,7 @@ void loop() {
 
                     n = 0;
                     preloaded = false;
+                    strain = 0;
 
                     data.resultValid = false;
                     data.testComplete = false;
@@ -215,10 +251,27 @@ void loop() {
       }
     case States::TEST: {
 
-    // Return to menu
-    if (ui.menuDepth == 1 || ui.menuDepth == 3) {
+    // Result page: click -> homing page (drawn at the end of this loop pass)
+    if (ui.menuDepth == 3) {
 
         if (encoderButtonPressed()) {
+
+            encoderClearButton();
+            ui.menuDepth = 4;
+            ui.displayWrite = true;
+        }
+
+        break;
+    }
+
+    // Return to menu (homing page: after the machine has been reset)
+    if (ui.menuDepth == 1 || ui.menuDepth == 4) {
+
+        if (ui.menuDepth == 4) {
+            resetMachine();  // blocks while homing, page 4 stays on the LCD
+        }
+
+        if (ui.menuDepth == 4 || encoderButtonPressed()) {
 
             machineState = States::MENU;
             ui.activeSubMenu = -1;
@@ -237,21 +290,21 @@ void loop() {
     if (ui.menuDepth == 2) {
 
         // Normal test end
-        if (limitSwitchPressed()) {
+        if (limitSwitchPressed() || strain > STRAIN_MAX) {
 
             finishTest(true);
             break;
         }
 
         // Safety conditions cannot happen
-        if (encoderButtonPressed()
-            || !motionMoving()
-            || millis() - started >= TIMEOUT
-            || millis() - lastForce > 500) {
+        if (encoderButtonPressed()) {
+            //|| !motionMoving()
+            //|| millis() - started >= TIMEOUT
+            //|| millis() - lastForce > 500) {
 
             encoderClearButton();
             finishTest(false);
-            Serial.println("safety condition");
+            Serial.println("Not Aus!");
             break;
         }
 
@@ -301,19 +354,32 @@ void loop() {
                     ENCODER_PULL_SIGN // not necessary
                     * (data.turns - turns0)
                     * LEAD_MM;
+		
+		strain = data.height / L0;
+	        
+		if (strain >= STRAIN_MIN && strain <= STRAIN_MAX) {
+                    if (n >= CAPACITY) {
 
-                if (n >= CAPACITY) {
+                        finishTest(false);
+                        Serial.println("Capacity");
+                        break;
+                    }
 
-                    finishTest(false);
-                    Serial.println("Capacity");
-                    break;
-                }
+		    Serial.print("HEIGHT: ");
+                    Serial.println(data.height);
 
-                samples[n++] = {
-                    millis() - started,
-                    data.force,
-                    data.height
-                };
+                    Serial.print("STRAIN: ");
+                    Serial.println(strain);
+
+                    Serial.print("Force: ");
+                    Serial.println(data.force);
+
+                    samples[n++] = {
+                        millis() - started,
+                        data.force,
+                        data.height
+                    };
+		}
             }
         }
 
