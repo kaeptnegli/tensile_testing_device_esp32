@@ -9,6 +9,9 @@
 #include "limitswitch.h"
 #include "magencoder.h"
 
+#include "evaluation.h"
+#include <cmath>
+
 // Vocab:
 // ISR: Interruption Service Routine
 // IRAM_ATTR: store ISR function is fast memory
@@ -18,6 +21,29 @@
 // Fix insert Probe State if else structure
 // Fix Rotary Encode button bounce
 
+// Parameter
+static constexpr float PROBE_AREA = 13.5; // mm²
+static constexpr float JAW_OFFSET = 115;
+static constexpr float KM = 1.0f;
+static constexpr float F_PRELOAD = 5;
+static constexpr float F_MAX = 500;
+
+static constexpr float ENCODER_PULL_SIGN = -1;
+static constexpr unsigned long TIMEOUT = 120000;
+static constexpr int CAPACITY = 12000;
+
+// Measurement data
+static Sample samples[CAPACITY];
+
+static int n = 0;
+static bool preloaded = false;
+
+static float F0 = 0;
+static float turns0 = 0;
+static float L0 = 0;
+
+static unsigned long started = 0;
+static unsigned long lastForce = 0;
 
 // Motor speeds in steps/s
 static constexpr float TEST_SPEED   = 200.0f;  // TODO: test speed, slow
@@ -35,8 +61,27 @@ static MachineData data;
 //- Functions and Subroutines -
 //-----------------------------
 
-void testFinished(MachineData &d) {
-  d.testComplete = true;
+static void finishTest(bool normal) {
+
+    motionStop();
+    motionInvalidateHome();
+
+    data.resultValid =
+        normal && preloaded &&
+        evaluate(
+            samples,
+            n,
+            L0,
+            PROBE_AREA,
+            KM,
+            data.youngsModulus
+        );
+
+    data.testComplete = true;
+    data.probeReady = false;
+
+    ui.menuDepth = 3;
+    ui.displayWrite = true;
 }
 
 /// Setup and Super loop
@@ -70,6 +115,9 @@ void setup() {
 }
 
 void loop() {
+
+  magEncoderUpdate();
+
   int counts;
   bool redraw;
   encoderRead(counts, redraw);
@@ -84,16 +132,61 @@ void loop() {
             case 0: {
                 machineState = States::TEST;
                 ui.activeSubMenu = menuItem;
-                if (!data.probeReady) {
-                  ui.menuDepth = 1;
+                
+                Serial.println("--- Test Start Check ---");
+
+                Serial.print("Probe ready: ");
+                Serial.println(data.probeReady);
+
+                Serial.print("Homed: ");
+                Serial.println(motionIsHomed());
+
+                Serial.print("Magnet OK: ");
+                Serial.println(magEncoderMagnetOk());
+
+                Serial.print("PROBE_AREA: ");
+                Serial.println(PROBE_AREA);
+
+                Serial.print("JAW_OFFSET: ");
+                Serial.println(JAW_OFFSET);
+
+                Serial.print("F_MAX: ");
+                Serial.println(F_MAX);
+
+                Serial.print("KM: ");
+                Serial.println(KM);
+
+                if (!data.probeReady
+                    || !motionIsHomed()
+                    || !magEncoderMagnetOk()
+                    || PROBE_AREA <= 0
+                    || JAW_OFFSET <= 0
+                    || F_MAX <= F_PRELOAD
+                    || KM <= 0) {
+
+                    ui.menuDepth = 1;
+
                 } else {
-                  ui.menuDepth = 2;
-		  Serial.println("Test started");
-		  motionSetSpeed(TEST_SPEED);  // set speed before the move starts
-		  motionMoveToHeight(0);
+
+                    ui.menuDepth = 2;
+
+                    n = 0;
+                    preloaded = false;
+
+                    data.resultValid = false;
+                    data.testComplete = false;
+
+                    started = millis();
+                    lastForce = millis();
+
+                    Serial.println("Test started");
+
+                    motionSetSpeed(TEST_SPEED);
+                    motionStartTest();
                 }
+
                 break;
-              }
+            }
             case 1: {
                 machineState = States::INSERT_PROBE;
 		motionSetSpeed(INSERT_SPEED);
@@ -121,56 +214,121 @@ void loop() {
         break;
       }
     case States::TEST: {
-        if ((!data.probeReady && encoderButtonPressed() && ui.menuDepth == 1) || ui.menuDepth == 3) {
-          if (ui.menuDepth == 3) {
-            delay(3000);
-          }
-          machineState = States::MENU;
-          ui.activeSubMenu = -1;
-          ui.menuDepth = 0;
-          encoderReset();
-          encoderClearButton();
-          ui.displayWrite = true;
-        } else if (ui.menuDepth == 2) {
-          // Test running: read force and rotation, print them to Serial.
-          // Non-blocking so motionRun() keeps getting called in loop().
-          magEncoderUpdate();  // must run every cycle, otherwise turns are lost
-          if (loadCellUpdate()) {  // HX711 has a new value (10 or 80 Hz)
+
+    // Return to menu
+    if (ui.menuDepth == 1 || ui.menuDepth == 3) {
+
+        if (encoderButtonPressed()) {
+
+            machineState = States::MENU;
+            ui.activeSubMenu = -1;
+            ui.menuDepth = 0;
+
+            encoderReset();
+            encoderClearButton();
+
+            ui.displayWrite = true;
+        }
+
+        break;
+    }
+
+    // Test running
+    if (ui.menuDepth == 2) {
+
+        // Normal test end
+        if (limitSwitchPressed()) {
+
+            finishTest(true);
+            break;
+        }
+
+        // Safety conditions cannot happen
+        if (encoderButtonPressed()
+            || !motionMoving()
+            || millis() - started >= TIMEOUT
+            || millis() - lastForce > 500) {
+
+            encoderClearButton();
+            finishTest(false);
+            Serial.println("safety condition");
+            break;
+        }
+
+        // Read new measurement
+        if (loadCellUpdate()) {
+
+            lastForce = millis();
+
             data.force = loadCellGetForce();
-          }
-          data.turns  = magEncoderTurns();
-          data.height = data.turns * LEAD_MM;
+            data.turns = magEncoderTurns();
 
-          // Serial output at a fixed rate, independent of the HX711
-          static uint32_t lastPrintMs = 0;
-          if (millis() - lastPrintMs >= 100) {
-            lastPrintMs = millis();
-            Serial.print(millis());
-            Serial.print("\tF[N]: ");
-            Serial.print(data.force, 3);
-            Serial.print("\tturns: ");
-            Serial.print(data.turns, 3);
-            Serial.print("\th[mm]: ");
-            Serial.println(data.height, 3);
-          }
+            // Force and sensor limits
+            if (!std::isfinite(data.force)
+                || fabs(data.force) >= F_MAX
+                || !magEncoderMagnetOk()) {
 
-          // LCD refresh: drawMenu() only redraws when displayWrite is set.
-          // Not every cycle: clearing and writing the LCD takes several ms.
-          static uint32_t lastLcdMs = 0;
-          if (millis() - lastLcdMs >= 250) {
+                finishTest(false);
+                Serial.println("Force limits");
+                break;
+            }
+
+            // Preload
+            if (!preloaded
+                && data.force >= F_PRELOAD) {
+
+                F0 = data.force;
+                turns0 = data.turns;
+
+                L0 = JAW_OFFSET
+                   + ENCODER_PULL_SIGN
+                   * turns0 * LEAD_MM;
+
+                if (L0 <= 0) { // cannot happen
+
+                    finishTest(false);
+                    Serial.println("negative length");
+                    break;
+                }
+
+                preloaded = true;
+            }
+
+            // Store measurement
+            if (preloaded) {
+
+                data.height =
+                    ENCODER_PULL_SIGN // not necessary
+                    * (data.turns - turns0)
+                    * LEAD_MM;
+
+                if (n >= CAPACITY) {
+
+                    finishTest(false);
+                    Serial.println("Capacity");
+                    break;
+                }
+
+                samples[n++] = {
+                    millis() - started,
+                    data.force,
+                    data.height
+                };
+            }
+        }
+
+        // LCD refresh
+        static uint32_t lastLcdMs = 0;
+
+        if (millis() - lastLcdMs >= 250) {
+
             lastLcdMs = millis();
             ui.displayWrite = true;
-          }
-
-          // Button press ends the test
-          if (limitSwitchPressed()) {
-            encoderClearButton();
-            ui.menuDepth = 3;
-            ui.displayWrite = true;
-          }
         }
-        break;
-      }
+    }
+
+    break;
+}
     case States::INSERT_PROBE: {
         if (redraw && ui.menuDepth == 1) {
           if (data.rodHeight + counts < 0) {

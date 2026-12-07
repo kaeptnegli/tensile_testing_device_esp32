@@ -15,10 +15,10 @@ static const UserInterface menuItems = {
      {"Test finished!", "Youngs Modulus:", "#YOUNGS_MODULUS",
       ""}}, // 0 -> main menucel specimen insert
     {{"Insert Probe"},
-     {"", "#HEIGHT", "", "Press to continue"},
+     {"Set Height [mm]", "#HEIGHT", "", "Press to continue"},
      {"Clamp Specimen", "", "", "Press To continue"},
      {"", "confirm insertion", "cancel insertion", ""}},
-    {{"Youngs Modulus"}, {"Youngs Modulus:", "270 GPa", "", ""}},
+    {{"Youngs Modulus"}, {"Youngs Modulus:", "", "", ""}},
     {{"INFO"}, {"Status:", "Finished", "Error:", "None"}}};
 
 void menuBegin() {
@@ -67,11 +67,21 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
       case 3: { // PAGE 3
         if (menuItems[activeSubMenu][menuDepth][i] == "#YOUNGS_MODULUS") {
           lcd.print(data.youngsModulus);
+          
+           if (data.resultValid) {
+            lcd.print(data.youngsModulus / 1000.0f, 3);
+            lcd.print(" GPa");
+          } else {
+            lcd.print("Invalid result");
+          }
+
         } else {
           lcd.print(menuItems[activeSubMenu][menuDepth][i]);
         }
+
         break;
       }
+          
       }
       break;
     }
@@ -101,7 +111,20 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
       break;
     }
     case 2: { // CASE: Youngs Modulus
-      lcd.print(menuItems[activeSubMenu][menuDepth][i]);
+
+      if (i == 1) {
+
+        if (data.resultValid) {
+          lcd.print(data.youngsModulus / 1000.0f, 3);
+          lcd.print(" GPa");
+        } else {
+          lcd.print("No valid result");
+        }
+
+      } else {
+        lcd.print(menuItems[activeSubMenu][menuDepth][i]);
+      }
+
       break;
     }
     case 3: { // Case: INFO Page

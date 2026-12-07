@@ -29,4 +29,10 @@ void motionMoveToHeight(long relPosition);
 // Stops the motor if it would drive further into the limit switch.
 void motionRun();
 
+// Test functions
+void motionStop();
+void motionInvalidateHome();
+void motionStartTest();
+bool motionMoving();
+
 #endif // PM3_MOTION_H

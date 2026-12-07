@@ -18,7 +18,9 @@ enum States {
 struct MachineData {
   // Probe
   bool    probeReady    = false;
-  int64_t youngsModulus = 0;
+  
+  float youngsModulus = 0; // MPa
+  bool resultValid = false;
 
   // Machine
   bool    testComplete  = false;
