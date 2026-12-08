@@ -22,7 +22,7 @@
 // Fix Rotary Encode button bounce
 
 // Parameter
-static constexpr float PROBE_AREA = 25; // mm²
+static constexpr float PROBE_AREA_STEP = 0.5f; // mm² per encoder click (default area: machine.h)
 static constexpr float JAW_OFFSET = 112;
 static constexpr float KM = 1.0f;
 static constexpr float F_PRELOAD = 5;
@@ -48,7 +48,6 @@ static bool preloaded = false;
 static float F0 = 0;
 static float turns0 = 0;
 static float L0 = 0;
-static float strain = 0;
 
 static unsigned long started = 0;
 static unsigned long lastForce = 0;
@@ -80,7 +79,7 @@ static void finishTest(bool normal) {
             samples,
             n,
             L0,
-            PROBE_AREA,
+            data.probeArea,
             KM,
             data.youngsModulus
         );
@@ -177,7 +176,7 @@ void loop() {
                 Serial.println(magEncoderMagnetOk());
 
                 Serial.print("PROBE_AREA: ");
-                Serial.println(PROBE_AREA);
+                Serial.println(data.probeArea);
 
                 Serial.print("JAW_OFFSET: ");
                 Serial.println(JAW_OFFSET);
@@ -194,7 +193,7 @@ void loop() {
                 if (!data.probeReady
                     || !motionIsHomed()
                     || !magEncoderMagnetOk()
-                    || PROBE_AREA <= 0
+                    || data.probeArea <= 0
                     || JAW_OFFSET <= 0
                     || F_MAX <= F_PRELOAD
                     || KM <= 0) {
@@ -207,7 +206,7 @@ void loop() {
 
                     n = 0;
                     preloaded = false;
-                    strain = 0;
+                    data.strain = 0;
 
                     data.resultValid = false;
                     data.testComplete = false;
@@ -251,152 +250,146 @@ void loop() {
       }
     case States::TEST: {
 
-    // Result page: click -> homing page (drawn at the end of this loop pass)
-    if (ui.menuDepth == 3) {
+        if (ui.menuDepth == 1) {
+            // Start check failed ("Insert Probe First"): click -> back to menu
+            if (encoderButtonPressed()) {
+                machineState = States::MENU;
+                ui.activeSubMenu = -1;
+                ui.menuDepth = 0;
+                encoderReset();
+                encoderClearButton();
+                ui.displayWrite = true;
+            }
 
-        if (encoderButtonPressed()) {
+        } else if (ui.menuDepth == 2) {
+            // Test running
 
-            encoderClearButton();
-            ui.menuDepth = 4;
-            ui.displayWrite = true;
-        }
+            if (limitSwitchPressed() || data.strain > STRAIN_MAX) {
+                // Normal test end
+                finishTest(true);
 
-        break;
-    }
+            } else if (encoderButtonPressed()) {
+                // Emergency stop
+                //|| !motionMoving()
+                //|| millis() - started >= TIMEOUT
+                //|| millis() - lastForce > 500
+                encoderClearButton();
+                finishTest(false);
+                Serial.println("Not Aus!");
 
-    // Return to menu (homing page: after the machine has been reset)
-    if (ui.menuDepth == 1 || ui.menuDepth == 4) {
+            } else if (loadCellUpdate()) {
+                // New measurement
+                lastForce = millis();
 
-        if (ui.menuDepth == 4) {
-            resetMachine();  // blocks while homing, page 4 stays on the LCD
-        }
+                data.force = loadCellGetForce();
+                data.turns = magEncoderTurns();
 
-        if (ui.menuDepth == 4 || encoderButtonPressed()) {
+                if (!std::isfinite(data.force)
+                    || fabs(data.force) >= F_MAX
+                    || !magEncoderMagnetOk()) {
+                    // Force and sensor limits
+                    finishTest(false);
+                    Serial.println("Force limits");
+
+                } else {
+
+                    // Preload
+                    if (!preloaded && data.force >= F_PRELOAD) {
+
+                        F0 = data.force;
+                        turns0 = data.turns;
+
+                        L0 = JAW_OFFSET
+                           + ENCODER_PULL_SIGN
+                           * turns0 * LEAD_MM;
+
+                        if (L0 <= 0) { // cannot happen
+                            finishTest(false);
+                            Serial.println("negative length");
+                        } else {
+                            preloaded = true;
+                        }
+                    }
+
+                    // Store measurement (only after a valid preload)
+                    if (preloaded) {
+
+                        data.height =
+                            ENCODER_PULL_SIGN // not necessary
+                            * (data.turns - turns0)
+                            * LEAD_MM;
+
+                        data.strain = data.height / L0;
+
+                        if (data.strain >= STRAIN_MIN && data.strain <= STRAIN_MAX) {
+
+                            if (n >= CAPACITY) {
+                                finishTest(false);
+                                Serial.println("Capacity");
+                            } else {
+                                Serial.print("HEIGHT: ");
+                                Serial.println(data.height);
+
+                                Serial.print("STRAIN: ");
+                                Serial.println(data.strain);
+
+                                Serial.print("Force: ");
+                                Serial.println(data.force);
+
+                                samples[n++] = {
+                                    millis() - started,
+                                    data.force,
+                                    data.height
+                                };
+                            }
+                        }
+                    }
+                }
+            }
+
+            // LCD refresh while the test runs
+            static uint32_t lastLcdMs = 0;
+
+            if (millis() - lastLcdMs >= 250) {
+                lastLcdMs = millis();
+                ui.displayWrite = true;
+            }
+
+        } else if (ui.menuDepth == 3) {
+            // Result page: click -> homing page (drawn at the end of this loop pass)
+            if (encoderButtonPressed()) {
+                encoderClearButton();
+                ui.menuDepth = 4;
+                ui.displayWrite = true;
+            }
+
+        } else if (ui.menuDepth == 4) {
+            // Homing page is on the LCD: reset the machine, then back to menu
+            resetMachine();  // blocks while homing
 
             machineState = States::MENU;
             ui.activeSubMenu = -1;
             ui.menuDepth = 0;
-
             encoderReset();
             encoderClearButton();
-
             ui.displayWrite = true;
         }
 
         break;
     }
-
-    // Test running
-    if (ui.menuDepth == 2) {
-
-        // Normal test end
-        if (limitSwitchPressed() || strain > STRAIN_MAX) {
-
-            finishTest(true);
-            break;
-        }
-
-        // Safety conditions cannot happen
-        if (encoderButtonPressed()) {
-            //|| !motionMoving()
-            //|| millis() - started >= TIMEOUT
-            //|| millis() - lastForce > 500) {
-
-            encoderClearButton();
-            finishTest(false);
-            Serial.println("Not Aus!");
-            break;
-        }
-
-        // Read new measurement
-        if (loadCellUpdate()) {
-
-            lastForce = millis();
-
-            data.force = loadCellGetForce();
-            data.turns = magEncoderTurns();
-
-            // Force and sensor limits
-            if (!std::isfinite(data.force)
-                || fabs(data.force) >= F_MAX
-                || !magEncoderMagnetOk()) {
-
-                finishTest(false);
-                Serial.println("Force limits");
-                break;
-            }
-
-            // Preload
-            if (!preloaded
-                && data.force >= F_PRELOAD) {
-
-                F0 = data.force;
-                turns0 = data.turns;
-
-                L0 = JAW_OFFSET
-                   + ENCODER_PULL_SIGN
-                   * turns0 * LEAD_MM;
-
-                if (L0 <= 0) { // cannot happen
-
-                    finishTest(false);
-                    Serial.println("negative length");
-                    break;
-                }
-
-                preloaded = true;
-            }
-
-            // Store measurement
-            if (preloaded) {
-
-                data.height =
-                    ENCODER_PULL_SIGN // not necessary
-                    * (data.turns - turns0)
-                    * LEAD_MM;
-		
-		strain = data.height / L0;
-	        
-		if (strain >= STRAIN_MIN && strain <= STRAIN_MAX) {
-                    if (n >= CAPACITY) {
-
-                        finishTest(false);
-                        Serial.println("Capacity");
-                        break;
-                    }
-
-		    Serial.print("HEIGHT: ");
-                    Serial.println(data.height);
-
-                    Serial.print("STRAIN: ");
-                    Serial.println(strain);
-
-                    Serial.print("Force: ");
-                    Serial.println(data.force);
-
-                    samples[n++] = {
-                        millis() - started,
-                        data.force,
-                        data.height
-                    };
-		}
-            }
-        }
-
-        // LCD refresh
-        static uint32_t lastLcdMs = 0;
-
-        if (millis() - lastLcdMs >= 250) {
-
-            lastLcdMs = millis();
-            ui.displayWrite = true;
-        }
-    }
-
-    break;
-}
     case States::INSERT_PROBE: {
+        // Page 1: set probe area
         if (redraw && ui.menuDepth == 1) {
+          data.probeArea += counts * PROBE_AREA_STEP;
+          if (data.probeArea < PROBE_AREA_STEP) {
+            data.probeArea = PROBE_AREA_STEP;
+          }
+          ui.displayWrite = true;
+          encoderReset();
+        }
+
+        // Page 2: set height
+        if (redraw && ui.menuDepth == 2) {
           if (data.rodHeight + counts < 0) {
             data.rodHeight = 0;
           } else {
@@ -407,11 +400,11 @@ void loop() {
           encoderReset();
         }
 
-        if (encoderButtonPressed() && ui.menuDepth < 3) {
+        if (encoderButtonPressed() && ui.menuDepth < 4) {
           ui.menuDepth++;
           encoderReset();  // every page starts with a fresh counter
           ui.displayWrite = true;
-        } else if (encoderButtonPressed() && ui.menuDepth == 3) {
+        } else if (encoderButtonPressed() && ui.menuDepth == 4) {
           if (modulusMenuCounterTwo == 0) {
             data.probeReady = true;
           } else {
