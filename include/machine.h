@@ -18,6 +18,7 @@ enum States {
 struct MachineData {
   // Probe
   bool    probeReady    = false;
+  float   probeArea     = 25.0f; // mm², set on the first Insert Probe page
   
   float youngsModulus = 0; // MPa
   bool resultValid = false;
@@ -28,7 +29,7 @@ struct MachineData {
   float   force         = 0.0f;  // N, from the load cell
   float   turns         = 0.0f;  // spindle revolutions since homing (magencoder)
   float   height        = 0.0f;  // mm since homing: turns * LEAD_MM
-  int64_t strain        = 0;
+  float   strain        = 0.0f;  // -, height / L0 (after preload)
   float   speed         = 800;
   float   acceleration  = 200;
 };

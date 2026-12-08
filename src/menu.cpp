@@ -16,6 +16,7 @@ static const UserInterface menuItems = {
       "Remove spec.+click"},
      {"Homing...", "Please wait", "", ""}}, // 0 -> main menucel specimen insert
     {{"Insert Probe"},
+     {"Set Area [mm2]", "#AREA", "", "Press to continue"},
      {"Set Height [mm]", "#HEIGHT", "", "Press to continue"},
      {"Clamp Specimen", "", "", "Press To continue"},
      {"", "confirm insertion", "cancel insertion", ""}},
@@ -60,6 +61,12 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
           lcd.print(data.force);
         } else if (menuItems[activeSubMenu][menuDepth][i] == "#TRAVEL") {
           lcd.print(data.height, 2);
+
+          // strain in % at the right end of the line, e.g. "(17.5%)"
+          char pct[12];
+          snprintf(pct, sizeof(pct), "(%.1f%%)", data.strain * 100.0f);
+          lcd.setCursor(LCD_COLUMNS - strlen(pct), i);
+          lcd.print(pct);
         } else {
           lcd.print(menuItems[activeSubMenu][menuDepth][i]);
         }
@@ -89,7 +96,15 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
     }
     case 1: { // CASE: Insert Probe
       switch (menuDepth) {
-      case 1: { // PAGE 1
+      case 1: { // PAGE 1: probe area
+        if (menuItems[activeSubMenu][menuDepth][i] == "#AREA") {
+          lcd.print(data.probeArea, 1);
+        } else {
+          lcd.print(menuItems[activeSubMenu][menuDepth][i]);
+        }
+        break;
+      }
+      case 2: { // PAGE 2: height
         if (menuItems[activeSubMenu][menuDepth][i] == "#HEIGHT") {
           lcd.print(data.rodHeight);
         } else {
@@ -97,11 +112,11 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
         }
         break;
       }
-      case 2: { // PAGE 2
+      case 3: { // PAGE 3
         lcd.print(menuItems[activeSubMenu][menuDepth][i]);
         break;
       }
-      case 3: { // PAGE 3
+      case 4: { // PAGE 4
         if ((modulusMenuCounterTwo + 1) == i) {
           lcd.print("> " + menuItems[activeSubMenu][menuDepth][i]);
         } else {
