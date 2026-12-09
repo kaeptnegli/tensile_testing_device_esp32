@@ -23,7 +23,7 @@
 
 // Parameter
 static constexpr float PROBE_AREA_STEP = 0.5f; // mm² per encoder click (default area: machine.h)
-static constexpr float JAW_OFFSET = 112;
+static constexpr float JAW_OFFSET = 117;
 static constexpr float KM = 1.0f;
 static constexpr float F_PRELOAD = 5;
 static constexpr float F_MAX = 500;
