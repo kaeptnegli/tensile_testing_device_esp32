@@ -17,7 +17,9 @@ static const UserInterface menuItems = {
      {"Homing...", "Please wait", "", ""}}, // 0 -> main menucel specimen insert
     {{"Insert Probe"},
      {"Set Area [mm2]", "#AREA", "", "Press to continue"},
-     {"Set Height [mm]", "#HEIGHT", "", "Press to continue"},
+     {"Set Min Strain [%]", "#RANGE", "", "Press to continue"},
+     {"Set Max Strain [%]", "#RANGE", "", "Press to continue"},
+     {"Set Clamp Height [mm]", "#HEIGHT", "", "Press to continue"},
      {"Clamp Specimen", "", "", "Press To continue"},
      {"", "confirm insertion", "cancel insertion", ""}},
     {{"Youngs Modulus"}, {"Youngs Modulus:", "", "", ""}},
@@ -87,7 +89,7 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
 
         break;
       }
-      case 4: { // PAGE 4: reset / homing after the test
+      case 4: { // PAGE 4: homing (power-up and after the test)
         lcd.print(menuItems[activeSubMenu][menuDepth][i]);
         break;
       }
@@ -104,7 +106,21 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
         }
         break;
       }
-      case 2: { // PAGE 2: height
+      case 2:   // PAGE 2: start of the strain range
+      case 3: { // PAGE 3: end of the strain range
+        if (menuItems[activeSubMenu][menuDepth][i] == "#RANGE") {
+          // the value being set is in brackets, e.g. "[0.00] - 0.30"
+          char range[20];
+          snprintf(range, sizeof(range),
+                   menuDepth == 2 ? "[%.2f] - %.2f" : "%.2f - [%.2f]",
+                   data.strainMinPct / 100.0f, data.strainMaxPct / 100.0f);
+          lcd.print(range);
+        } else {
+          lcd.print(menuItems[activeSubMenu][menuDepth][i]);
+        }
+        break;
+      }
+      case 4: { // PAGE 4: height
         if (menuItems[activeSubMenu][menuDepth][i] == "#HEIGHT") {
           lcd.print(data.rodHeight);
         } else {
@@ -112,11 +128,11 @@ void drawMenu(MenuState &ui, const MachineData &data, int modulusMenuCounter,
         }
         break;
       }
-      case 3: { // PAGE 3
+      case 5: { // PAGE 5: clamp specimen
         lcd.print(menuItems[activeSubMenu][menuDepth][i]);
         break;
       }
-      case 4: { // PAGE 4
+      case 6: { // PAGE 6: confirm
         if ((modulusMenuCounterTwo + 1) == i) {
           lcd.print("> " + menuItems[activeSubMenu][menuDepth][i]);
         } else {

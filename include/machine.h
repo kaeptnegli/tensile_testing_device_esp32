@@ -19,6 +19,8 @@ struct MachineData {
   // Probe
   bool    probeReady    = false;
   float   probeArea     = 25.0f; // mm², set on the first Insert Probe page
+  int     strainMinPct  = 0;     // %, evaluated strain range (0.00 - 0.30),
+  int     strainMaxPct  = 30;    // %, set in Insert Probe; the test ends at max
   
   float youngsModulus = 0; // MPa
   bool resultValid = false;

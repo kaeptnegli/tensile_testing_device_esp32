@@ -27,8 +27,7 @@ static constexpr float JAW_OFFSET = 117;
 static constexpr float KM = 1.0f;
 static constexpr float F_PRELOAD = 5;
 static constexpr float F_MAX = 500;
-static constexpr float STRAIN_MIN = 0.00f;
-static constexpr float STRAIN_MAX = 0.3f;
+static constexpr int STRAIN_LIMIT_PCT = 100; // highest selectable strain (default range: machine.h)
 
 static constexpr float ENCODER_PULL_SIGN = -1;
 static constexpr unsigned long TIMEOUT = 120000;
@@ -126,6 +125,11 @@ void setup() {
   Wire.begin(I2C_SDA, I2C_SCL, 100000);  // C6: I2C-Pins explizit setzen
   menuBegin();
 
+  // Show the homing page now: setup() blocks until homing is done
+  ui.activeSubMenu = 0;
+  ui.menuDepth = 4;
+  drawMenu(ui, data, 0, 0, true);
+
   if (!magEncoderBegin()) {  // after Wire.begin(): shares the I2C bus with the LCD
     Serial.println("AS5600 not found on I2C bus");
   } else if (!magEncoderMagnetOk()) {
@@ -142,6 +146,14 @@ void setup() {
   } else {
     magEncoderReset();  // home = 0 for the magnetic encoder too
   }
+
+  // Homing page -> main menu, ignore encoder input made while homing
+  ui.activeSubMenu = -1;
+  ui.menuDepth = 0;
+  ui.displayWrite = true;
+  encoderReset();
+  encoderClearButton();
+
   Serial.println("Setup finished.");
 }
 
@@ -263,8 +275,10 @@ void loop() {
 
         } else if (ui.menuDepth == 2) {
             // Test running
+            const float strainMin = data.strainMinPct / 100.0f;
+            const float strainMax = data.strainMaxPct / 100.0f;
 
-            if (limitSwitchPressed() || data.strain > STRAIN_MAX) {
+            if (limitSwitchPressed() || data.strain > strainMax) {
                 // Normal test end
                 finishTest(true);
 
@@ -321,7 +335,7 @@ void loop() {
 
                         data.strain = data.height / L0;
 
-                        if (data.strain >= STRAIN_MIN && data.strain <= STRAIN_MAX) {
+                        if (data.strain >= strainMin && data.strain <= strainMax) {
 
                             if (n >= CAPACITY) {
                                 finishTest(false);
@@ -388,8 +402,25 @@ void loop() {
           encoderReset();
         }
 
-        // Page 2: set height
+        // Page 2: set start of the strain range (pushes the end up if needed)
         if (redraw && ui.menuDepth == 2) {
+          data.strainMinPct = constrain(data.strainMinPct + counts, 0, STRAIN_LIMIT_PCT - 1);
+          if (data.strainMaxPct <= data.strainMinPct) {
+            data.strainMaxPct = data.strainMinPct + 1;
+          }
+          ui.displayWrite = true;
+          encoderReset();
+        }
+
+        // Page 3: set end of the strain range (always above the start)
+        if (redraw && ui.menuDepth == 3) {
+          data.strainMaxPct = constrain(data.strainMaxPct + counts, data.strainMinPct + 1, STRAIN_LIMIT_PCT);
+          ui.displayWrite = true;
+          encoderReset();
+        }
+
+        // Page 4: set height
+        if (redraw && ui.menuDepth == 4) {
           if (data.rodHeight + counts < 0) {
             data.rodHeight = 0;
           } else {
@@ -400,11 +431,11 @@ void loop() {
           encoderReset();
         }
 
-        if (encoderButtonPressed() && ui.menuDepth < 4) {
+        if (encoderButtonPressed() && ui.menuDepth < 6) {
           ui.menuDepth++;
           encoderReset();  // every page starts with a fresh counter
           ui.displayWrite = true;
-        } else if (encoderButtonPressed() && ui.menuDepth == 4) {
+        } else if (encoderButtonPressed() && ui.menuDepth == 6) {
           if (modulusMenuCounterTwo == 0) {
             data.probeReady = true;
           } else {
